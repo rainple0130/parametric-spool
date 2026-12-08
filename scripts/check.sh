@@ -15,7 +15,7 @@ expect_ok() {
   if run "$@"; then echo "ok    $*"; else echo "FAIL  $* (expected to pass)"; cat "$tmp/log"; fail=1; fi
 }
 expect_fail() {
-  if run "$@"; then echo "FAIL  $* (expected an assertion)"; fail=1; else echo "ok    $* (rejected as expected)"; fi
+  if run "$@"; then echo "FAIL  $* (expected an assertion)"; cat "$tmp/log"; fail=1; else echo "ok    $* (rejected as expected)"; fi
 }
 
 expect_ok
