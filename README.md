@@ -2,7 +2,11 @@
 
 用 OpenSCAD 寫的參數化線軸。改幾個數字就能產生不同尺寸的線軸，上蓋用螺紋鎖在軸心上，轉開就能裝線材。
 
-<!-- PREVIEW -->
+| 組合 | 剖面 | 列印擺放（`part = both`） |
+|---|---|---|
+| ![組合](docs/assembled.png) | ![剖面：上蓋插栓鎖進軸心內螺紋](docs/cutaway.png) | ![兩件側板朝下並排](docs/both.png) |
+
+預設參數下，下座和上蓋的 STL 可以在 [Actions](../../actions) 最新一次執行的 artifact 裡下載。
 
 ## 特色
 
@@ -64,6 +68,9 @@
 ```
 
 `./scripts/check.sh` 會用好幾組參數檢查模型，只求值不算圖，幾秒內就會跑完。
+`python3 scripts/stlcheck.py out/*.stl` 會檢查匯出的 STL 是不是封閉的實體。
+
+每次 push 時，GitHub Actions 會跑上面這些檢查，並用小、中、大三種尺寸確認上蓋鎖上後不會和下座互相干涉。
 
 ### 線上
 
