@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>線軸產生器</title>
+<meta name="claude:search" content="A parametric spool generator: sliders for height, hub diameter, flange diameter and wire diameter rebuild a 3D model of a two-part, screw-together spool in real time. Switch between assembled, cut-away and print-layout views and download STL files for 3D printing. Works like an OpenSCAD customizer in the browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: precise, quiet workshop tool
+   IDEA: a machinist's spec sheet clipped beside the part on the bench
+   PICTURE: the live 3D spool itself, filling everything right of the controls
+   COLOUR and TYPE: aluminium ground, graphite ink, one orange pointer; Geist + Noto Sans TC
+   LAYOUT: controls in a left rail, model fills the rest; model-first and sticky on phones */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f4f5,#17181b);--panel:light-dark(#fff,#1d1e22);--stage:light-dark(#e9eaec,#141517);
+  --ink:light-dark(#121315,#ececee);--muted:light-dark(#5b5f66,#9b9fa7);--line:light-dark(#dcdee1,#2e3035);
+  --field:light-dark(#f3f4f5,#25272c);--accent:#ff4f00;--accent-soft:light-dark(#fff1ea,#3a2418);--err:light-dark(#b42318,#ff8a78)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Geist","Noto Sans TC",system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);height:100vh;height:100dvh}
+.panel{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:22px 22px 32px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:24px;line-height:1.1;margin:0;font-weight:600;text-wrap:balance}
+.lede{margin:6px 0 0;color:var(--muted);font-size:14px}
+h2{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--field);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;font-size:14px}
+.chip:hover{border-color:var(--accent)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:2px 10px;align-items:center;padding:5px 0}
+.row>label{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:500}
+.row>label small{color:var(--muted);font-weight:400;font-size:13px;text-align:right}
+.main .row>label{font-size:16px}
+.num{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+.num:focus-within{border-color:var(--accent)}
+.num input{width:100%;border:0;background:transparent;font-size:16px;padding:7px 2px 7px 8px;text-align:right;font-variant-numeric:tabular-nums;outline:none}
+.num span{padding-right:8px;color:var(--muted);font-size:13px}
+input[type=range]{width:100%;margin:0;height:30px;accent-color:var(--accent);cursor:pointer}
+.check{display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer;font-weight:500}
+.check input{width:20px;height:20px;accent-color:var(--accent);margin:0}
+.check small{color:var(--muted);font-weight:400;font-size:13px;margin-left:auto}
+details{border-top:1px solid var(--line)}
+summary{cursor:pointer;font-weight:600;padding:12px 0 6px;list-style:none;display:flex;justify-content:space-between}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--muted);font-weight:400}
+details[open] summary::after{content:"−"}
+.msgs:empty{display:none}
+.msgs p{margin:0 0 6px;padding:8px 10px;border-radius:8px;font-size:14px}
+.msgs .err{background:light-dark(#fdecea,#3a1d1a);color:var(--err)}
+.msgs .note{background:var(--field);color:var(--muted)}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:14px}
+dt{color:var(--muted)}
+dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--field);cursor:pointer;font-weight:500;padding:8px 10px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.wide{grid-column:1/-1}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.cmd{display:flex;gap:6px;align-items:stretch;margin-top:8px}
+.cmd code{flex:1;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow-wrap:break-word;max-height:120px;overflow:auto}
+.cmd code span{white-space:nowrap}
+.cmd .btn{min-height:auto;padding:6px 10px;font-size:13px}
+.foot{font-size:13px;color:var(--muted);margin:0}
+.foot a{color:inherit}
+.stage{position:relative;background:var(--stage);overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.views{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:calc(100% - 24px);overflow-x:auto;box-shadow:0 4px 18px rgb(0 0 0/.08)}
+.views label{position:relative;flex:none}
+.views input{position:absolute;opacity:0;pointer-events:none}
+.views span{display:block;padding:8px 14px;border-radius:9px;cursor:pointer;font-size:14px;font-weight:500;white-space:nowrap}
+.views input:checked+span{background:var(--accent);color:#fff}
+.views input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
+.status{position:absolute;left:14px;bottom:14px;font-size:13px;color:var(--muted);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:5px 10px;border-radius:8px;max-width:calc(100% - 120px)}
+.status.err{color:var(--err)}
+.fit{position:absolute;right:14px;bottom:10px;min-height:40px}
+.legend{position:absolute;right:14px;top:66px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#selftest{position:absolute;inset:70px 14px 60px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;margin:0}
+@media (max-width:860px){
+  body{overflow:auto}
+  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;height:auto}
+  .stage{order:-1;position:sticky;top:0;z-index:2;height:48vh;border-bottom:1px solid var(--line)}
+  .panel{border-right:0;overflow:visible}
+  .legend{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>
+  // 頁面層級的錯誤顯示（模組載入失敗也看得到）/ surface fatal errors on the page
+  window.addEventListener('error', e => fatal(e.message || '載入失敗'));
+  window.addEventListener('unhandledrejection', e => fatal(String(e.reason && e.reason.message || e.reason)));
+  function fatal(m) { const s = document.getElementById('status'); if (s) { s.textContent = '錯誤：' + m; s.classList.add('err'); } }
+  setTimeout(() => { if (!window.__engineReady) fatal('3D 引擎載入逾時：這個頁面需要網路連線（three.js、manifold-3d 由 jsDelivr 提供）'); }, 20000);
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="app">
+  <aside class="panel">
+    <header>
+      <h1>參數化可拆式線軸</h1>
+      <p class="lede">拖動參數，模型即時更新；完成後下載 STL 直接切片列印。上蓋用螺紋鎖在軸心上，轉開就能裝線材。</p>
+    </header>
+    <section>
+      <h2>預設組合</h2>
+      <div class="chips" id="presets"></div>
+    </section>
+    <form id="form" autocomplete="off"></form>
+    <div class="msgs" id="msgs"></div>
+    <section>
+      <h2>尺寸資訊</h2>
+      <dl id="info"></dl>
+    </section>
+    <section>
+      <h2>匯出</h2>
+      <div class="btns">
+        <button class="btn primary" id="dl-base" type="button">下載下座 STL</button>
+        <button class="btn primary" id="dl-cap" type="button">下載上蓋 STL</button>
+        <button class="btn wide" id="dl-both" type="button">兩件放在同一個 STL（列印擺放）</button>
+      </div>
+      <div class="cmd"><code id="cmd"></code><button class="btn" id="copy" type="button">複製</button></div>
+      <p class="foot">上面是對應的 OpenSCAD 指令，在 repo 根目錄執行可得到相同模型。<button class="btn" id="reset" type="button" style="min-height:32px;padding:2px 10px;margin-left:4px">全部重設</button></p>
+    </section>
+  </aside>
+  <main class="stage" id="stage">
+    <canvas id="view" aria-label="線軸 3D 預覽，可拖曳旋轉、滾輪縮放"></canvas>
+    <div class="views" role="radiogroup" aria-label="檢視" id="views"></div>
+    <div class="legend" id="legend"><span><i style="background:#56677a"></i>下座</span><span><i style="background:#ff6a1f"></i>上蓋</span></div>
+    <div class="status" id="status" role="status">載入 3D 引擎…</div>
+    <button class="btn fit" id="fit" type="button">置中</button>
+  </main>
+</div>
+
+<!-- 幾何程式：主執行緒和背景 worker 共用；逐行對應 spool.scad
+     Geometry shared by the page and the worker; mirrors spool.scad -->
+<script id="geom">
+const SPOOL = (() => {
+  const PARAMS = [
+    { g: 'main', k: 'height', t: '高度', h: '含上下兩片側板', min: 6, max: 300, step: 0.5, v: 40 },
+    { g: 'main', k: 'inner_diameter', t: '內徑', h: '繞線處（軸心）直徑', min: 8, max: 250, step: 0.5, v: 30 },
+    { g: 'main', k: 'outer_diameter', t: '外徑', h: '側板直徑', min: 12, max: 400, step: 0.5, v: 80 },
+    { g: 'main', k: 'wire_diameter', t: '線徑', h: '固定孔 = 線徑 + 孔間隙', min: 0.1, max: 10, step: 0.05, v: 1 },
+    { g: 'struct', k: 'flange_thickness', t: '側板厚度', min: 1, max: 10, step: 0.1, v: 2.4 },
+    { g: 'struct', k: 'bore_diameter', t: '中心軸孔', h: '0 = 不開孔', min: 0, max: 200, step: 0.5, v: 8 },
+    { g: 'struct', k: 'hub_wall', t: '軸心壁厚', h: '內螺紋外側最薄處', min: 1, max: 20, step: 0.1, v: 2 },
+    { g: 'struct', k: 'plug_wall', t: '插栓壁厚', min: 1, max: 20, step: 0.1, v: 2 },
+    { g: 'struct', k: 'edge_chamfer', t: '側板倒角', min: 0, max: 3, step: 0.1, v: 0.6 },
+    { g: 'holes', k: 'hole_clearance', t: '孔間隙', h: '固定孔比線徑大多少', min: 0, max: 2, step: 0.05, v: 0.4 },
+    { g: 'holes', k: 'hub_hole', t: '軸心側面孔', h: '線頭穿進中空軸心', bool: true, v: true },
+    { g: 'holes', k: 'flange_hole', t: '側板內圈孔', h: '線頭從下側板穿出', bool: true, v: true },
+    { g: 'holes', k: 'rim_holes', t: '外緣孔數', h: '每片側板，固定線尾', min: 0, max: 12, step: 1, v: 2, u: '個' },
+    { g: 'thread', k: 'thread_pitch', t: '螺距', min: 1.5, max: 6, step: 0.25, v: 3 },
+    { g: 'thread', k: 'thread_length', t: '螺紋長度', h: '自動限制在軸心高度內', min: 3, max: 60, step: 0.5, v: 10 },
+    { g: 'thread', k: 'thread_clearance', t: '螺紋間隙', h: '鎖不進去就加大', min: 0.05, max: 1, step: 0.05, v: 0.35 },
+    { g: 'thread', k: 'resolution', t: '圓周細分', h: '越大越平滑', min: 32, max: 256, step: 8, v: 96, u: '段' },
+  ];
+  const GROUPS = { main: '主要尺寸', struct: '結構', holes: '固定孔', thread: '螺紋與品質' };
+  const DEF = Object.fromEntries(PARAMS.map(d => [d.k, d.v]));
+  const PRESETS = [
+    { name: '預設', p: {} },
+    { name: '焊錫線', p: { height: 30, inner_diameter: 20, outer_diameter: 50, wire_diameter: 0.8, bore_diameter: 6 } },
+    { name: '漆包線小軸', p: { height: 16, inner_diameter: 16, outer_diameter: 36, wire_diameter: 0.3, hole_clearance: 0.5,
+        bore_diameter: 0, flange_thickness: 2, thread_pitch: 2, hub_wall: 1.6, plug_wall: 1.6 } },
+    { name: '耗材分裝', p: { height: 45, inner_diameter: 40, outer_diameter: 100, wire_diameter: 1.75, bore_diameter: 28 } },
+  ];
+  const fmt = x => String(Math.round(x * 100) / 100);
+  const range = n => Array.from({ length: n }, (_, i) => i);
+
+  // 衍生尺寸與檢查（同 spool.scad 的 assert）/ derived values and checks
+  function derive(P) {
+    const D = {};
+    D.ft = P.flange_thickness; D.hub_r = P.inner_diameter / 2; D.rim_r = P.outer_diameter / 2;
+    D.hub_h = P.height - 2 * D.ft; D.top_z = P.height - D.ft; D.bore_r = P.bore_diameter / 2;
+    D.hole_d = P.wire_diameter + P.hole_clearance;
+    D.p = P.thread_pitch; D.td = 0.32 * D.p; D.tc = P.thread_clearance;
+    D.thr_len = Math.min(P.thread_length, D.hub_h - 1);
+    D.plug_r = D.hub_r - P.hub_wall - D.td - D.tc; D.plug_in_r = D.plug_r - P.plug_wall; D.socket_r = D.plug_r + D.tc;
+    D.max_bore = Math.max(0, 2 * D.plug_in_r);
+    D.flange_hole_r = D.hub_r + D.hole_d / 2 + 0.3;
+    D.flange_hole_ok = P.flange_hole && D.flange_hole_r + D.hole_d / 2 < D.rim_r - P.edge_chamfer - 1;
+    D.rim_hole_r = D.rim_r - P.edge_chamfer - D.hole_d / 2 - 1.5;
+    D.rim_holes_ok = P.rim_holes > 0 && D.rim_hole_r - D.hole_d / 2 > D.hub_r + D.hole_d + 1.5;
+    D.capacity_m = Math.PI * ((D.rim_r - 1) ** 2 - D.hub_r ** 2) * D.hub_h / P.wire_diameter ** 2 / 1000;
+    D.errors = []; D.notes = [];
+    if (P.outer_diameter < P.inner_diameter + 4) D.errors.push(`外徑至少要比內徑大 4 mm（≥ ${fmt(P.inner_diameter + 4)} mm）`);
+    if (D.hub_h < 4) D.errors.push(`高度太小：扣掉兩片側板只剩 ${fmt(D.hub_h)} mm，至少要 4 mm`);
+    if (D.plug_r < 1.5) D.errors.push('內徑太小放不下螺紋：請加大內徑，或減小螺距、軸心壁厚、螺紋間隙');
+    if (D.bore_r > 0 && D.bore_r > D.plug_in_r) D.errors.push(`中心軸孔太大：目前尺寸最大 ${fmt(D.max_bore)} mm（或設 0 不開孔、加大內徑、減小插栓壁厚）`);
+    if (P.flange_hole && !D.flange_hole_ok) D.notes.push('側板太窄，略過側板內圈孔');
+    if (P.rim_holes > 0 && !D.rim_holes_ok) D.notes.push('側板太窄，略過外緣孔');
+    return D;
+  }
+
+  // 螺旋實體：每一層是牙型截面旋轉 360°·(z−zref)/p（右旋），直接組成網格，不需布林運算。
+  // 每層只轉一格（每圈 N 層），四邊形有一條垂直邊，切成形狀良好的直角三角形。
+  // radius(u, z)：牙型位置 u 的半徑；rIn > 0 時是中空管。
+  // Helical radial-graph solid built directly as a mesh (right-hand, phased to zref). Each row turns
+  // by exactly one angular step, so every quad has a vertical edge and splits into well-shaped triangles.
+  // mid：讓這個高度剛好落在兩層之間，避免和其他零件的平面重合產生破面
+  // mid: keep this height halfway between rows so no row is coplanar with a mating face
+  function twisted(M, { N, z0, z1, zref, p, radius, rIn = 0, mid }) {
+    const s0 = p / N;
+    const step = mid === undefined ? (z1 - z0) / Math.ceil((z1 - z0) / s0)
+      : (mid - z0) / (Math.max(0, Math.round((mid - z0) / s0 - 0.5)) + 0.5);
+    const K = Math.max(1, Math.ceil((z1 - z0) / step - 1e-9));
+    z1 = z0 + K * step;
+    const ring = (K + 1) * N, B = ring, U = ring + N;          // 內孔上下兩圈（直圓柱）/ plain inner bore rings
+    const V = new Float32Array((rIn > 0 ? ring + 2 * N : ring + 2) * 3), tri = [];
+    const O = (k, i) => k * N + ((i % N) + N) % N, J = (base, j) => base + ((j % N) + N) % N;
+    const put = (v, x, y, z) => { V[3 * v] = x; V[3 * v + 1] = y; V[3 * v + 2] = z; };
+    const phase = z => 2 * Math.PI * (z - zref) / p;
+    for (let k = 0; k <= K; k++) {
+      const z = z0 + (z1 - z0) * k / K, phi = phase(z);
+      for (let i = 0; i < N; i++) {
+        const a = 2 * Math.PI * i / N + phi, r = radius(-p * i / N, z);
+        put(O(k, i), r * Math.cos(a), r * Math.sin(a), z);
+      }
+    }
+    // 側面：四邊形沿較短的對角線切，貼近真正的螺旋面 / split quads along the short diagonal
+    for (let k = 0; k < K; k++) for (let i = 0; i < N; i++)
+      tri.push(O(k, i), O(k, i + 1), O(k + 1, i), O(k, i + 1), O(k + 1, i + 1), O(k + 1, i));
+    if (rIn > 0) {
+      for (let j = 0; j < N; j++) {
+        const a = 2 * Math.PI * j / N, c = rIn * Math.cos(a), s = rIn * Math.sin(a);
+        put(B + j, c, s, z0); put(U + j, c, s, z1);
+        tri.push(J(B, j), J(U, j), J(B, j + 1), J(B, j + 1), J(U, j), J(U, j + 1));
+      }
+      // 端面環：外圈第 i 點接到角度最接近的內圈點 / annular end caps
+      const s0 = Math.round(phase(z0) / (2 * Math.PI) * N), s1 = Math.round(phase(z1) / (2 * Math.PI) * N);
+      for (let i = 0; i < N; i++) tri.push(
+        O(0, i), J(B, i + s0), J(B, i + s0 + 1), O(0, i), J(B, i + s0 + 1), O(0, i + 1),
+        O(K, i), J(U, i + s1 + 1), J(U, i + s1), O(K, i), O(K, i + 1), J(U, i + s1 + 1));
+    } else {
+      put(ring, 0, 0, z0); put(ring + 1, 0, 0, z1);
+      for (let i = 0; i < N; i++) tri.push(ring, O(0, i + 1), O(0, i), ring + 1, O(K, i), O(K, i + 1));
+    }
+    return new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: V, triVerts: new Uint32Array(tri) }));
+  }
+
+  function makeParts(M, P, N) {
+    const D = derive(P), { Manifold } = M, tmp = [];
+    const { ft, hub_r, rim_r, hub_h, top_z, bore_r, hole_d, p, td, thr_len, plug_r, plug_in_r, socket_r } = D;
+    const eps = 0.01;
+    const T = m => (tmp.push(m), m);
+    const cyl = (h, r1, r2 = r1, n = N) => T(Manifold.cylinder(h, r1, r2, n));
+    const mv = (m, x, y, z) => T(m.translate([x, y, z]));
+    const rot = (m, x, y, z) => T(m.rotate([x, y, z]));
+    const uni = ms => ms.length === 1 ? ms[0] : T(Manifold.union(ms));
+    const sub = (a, bs) => bs.length ? T(a.subtract(uni(bs))) : a;
+
+    // 牙型：45° 牙側、平牙頂與牙底 / tooth: 45° flanks, flat crest and root
+    const w = (p - 2 * td) / 2;
+    const tooth = x => { const u = x - p * Math.floor(x / p); return u < td ? u : u < td + w ? td : u < 2 * td + w ? 2 * td + w - u : 0; };
+    const flange = () => {
+      const c = Math.min(P.edge_chamfer, ft / 3);
+      const poly = c > 0
+        ? [[0, 0], [rim_r - c, 0], [rim_r, c], [rim_r, ft - c], [rim_r - c, ft], [0, ft]]
+        : [[0, 0], [rim_r, 0], [rim_r, ft], [0, ft]];
+      return T(Manifold.revolve([poly], N));
+    };
+    const holeCyl = h => cyl(h, hole_d / 2, hole_d / 2, 24);
+    const boreCut = () => bore_r > 0 ? [mv(cyl(P.height + 100, bore_r), 0, 0, -50)] : [];
+    const rimCuts = () => D.rim_holes_ok
+      ? range(P.rim_holes).map(i => rot(mv(holeCyl(ft + 2), D.rim_hole_r, 0, -1), 0, 0, 90 + 360 * i / P.rim_holes)) : [];
+
+    // 下座：內螺紋刀具含 45° 入口導角 / base: thread cutter with lead-in countersink
+    const zb = top_z - thr_len - 0.5, zc = top_z - td - 0.5;
+    const Nt = Math.max(24, 2 * Math.round(N / 4));   // 螺紋每圈點數 / thread samples per turn
+    const cutter = T(twisted(M, { N: Nt, z0: zb, z1: top_z + 1, zref: top_z, p, mid: top_z,
+      radius: (u, z) => Math.max(socket_r + tooth(u), socket_r - 0.2 + (z - zc)) }));
+    const baseCuts = [mv(cyl(hub_h - thr_len, socket_r - 0.05), 0, 0, ft), cutter, ...boreCut(), ...rimCuts()];
+    if (P.hub_hole) baseCuts.push(mv(rot(holeCyl(hub_r + 1), 0, 90, 0), 0, 0, ft + hole_d / 2 + 0.6));
+    if (D.flange_hole_ok) baseCuts.push(rot(mv(holeCyl(ft + 2), D.flange_hole_r, 0, -1), 0, 0, 180));
+    const base = sub(uni([flange(), mv(cyl(hub_h + eps, hub_r), 0, 0, ft - eps)]), baseCuts);
+
+    // 上蓋（組合座標：側板 z = 0..ft，插栓向下）：插栓前端 45° 導角 / cap with a 45° lead-in at the tip
+    const plug = T(twisted(M, { N: Nt, z0: -thr_len, z1: ft / 2, zref: 0, p, mid: 0, rIn: plug_in_r > 0.3 ? plug_in_r : 0,
+      radius: (u, z) => Math.min(plug_r + tooth(u), plug_r + 0.2 + (z + thr_len)) }));
+    const cap = sub(uni([flange(), plug]), [...boreCut(), ...rimCuts()]);
+    // 列印方向：旋轉（不是鏡像），螺紋方向才不會反 / print pose: rotate, never mirror
+    const capPrint = mv(rot(cap, 180, 0, 0), 0, 0, ft);
+    for (const m of tmp) if (m !== base && m !== cap && m !== capPrint) m.delete();
+    return { D, base, cap, capPrint };
+  }
+
+  function meshOf(m) {
+    const g = m.getMesh(), np = g.numProp, src = g.vertProperties;
+    const pos = np === 3 ? new Float32Array(src)
+      : Float32Array.from({ length: src.length / np * 3 }, (_, j) => src[Math.floor(j / 3) * np + j % 3]);
+    return { pos, idx: new Uint32Array(g.triVerts) };
+  }
+
+  // 自我測試：與 OpenSCAD（CI）算出的體積比對 / self-test against OpenSCAD volumes from CI
+  // 匯出後（32 位元浮點）面積為零的三角形數 / zero-area triangles after float32 export
+  function degenerate({ pos, idx }) {
+    let n = 0;
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = 3 * idx[i], b = 3 * idx[i + 1], c = 3 * idx[i + 2];
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+      const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+      if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 1e-9) n++;
+    }
+    return n;
+  }
+
+  function selftest(M) {
+    const REF = { '預設': [20.35, 13.53], '小': [2.17, 1.94], '大': [131.56, 98.61] };
+    const sets = [
+      ['預設', {}],
+      ['小', { height: 12, inner_diameter: 14, outer_diameter: 30, bore_diameter: 0, thread_pitch: 2, hub_wall: 1.6, plug_wall: 1.6 }],
+      ['大', { height: 80, inner_diameter: 60, outer_diameter: 200, bore_diameter: 40, thread_pitch: 4, thread_length: 20, flange_thickness: 3 }],
+      ['無孔無倒角', { rim_holes: 0, edge_chamfer: 0, hub_hole: false, flange_hole: false }],
+      ['低解析', { resolution: 32 }],
+      ...PRESETS.slice(1).map(x => [x.name, x.p]),
+    ];
+    const out = []; let ok = true;
+    for (const [name, p] of sets) {
+      const Q = { ...DEF, ...p }, t0 = performance.now();
+      const r = makeParts(M, Q, Q.resolution);
+      const vb = r.base.volume() / 1000, vc = r.cap.volume() / 1000, ms = Math.round(performance.now() - t0);
+      const placed = r.cap.translate([0, 0, r.D.top_z + 0.02]), hit = r.base.intersect(placed);
+      const overlap = hit.volume();
+      const st = [r.base, r.cap, r.capPrint].map(m => m.status());
+      const deg = degenerate(meshOf(r.base)) + degenerate(meshOf(r.capPrint));
+      const ref = REF[name], refOk = !ref || (Math.abs(vb - ref[0]) < 0.05 && Math.abs(vc - ref[1]) < 0.05);
+      const good = st.every(s => s === 'NoError') && r.base.genus() >= 0 && overlap < 1e-6 && refOk && deg === 0;
+      ok = ok && good;
+      const bb = r.base.boundingBox(), cb = r.capPrint.boundingBox();
+      out.push(`${good ? 'ok  ' : 'FAIL'} ${name}: base ${vb.toFixed(2)} cm3 h=${fmt(bb.max[2] - bb.min[2])}, cap ${vc.toFixed(2)} cm3 h=${fmt(cb.max[2] - cb.min[2])}` +
+        `${ref ? ` (OpenSCAD ${ref[0]} / ${ref[1]})` : ''}, overlap ${overlap.toExponential(1)}, ${deg} degenerate, ${st.join('/')}, ${ms} ms`);
+      for (const m of [placed, hit, r.base, r.cap, r.capPrint]) m.delete();
+    }
+    for (const p of [{ inner_diameter: 20, bore_diameter: 15 }, { outer_diameter: 31 }, { height: 6 }]) {
+      const e = derive({ ...DEF, ...p }).errors;
+      ok = ok && e.length > 0;
+      out.push(`${e.length ? 'ok  ' : 'FAIL'} 應被拒絕 ${JSON.stringify(p)}: ${e[0] || '沒有錯誤'}`);
+    }
+    for (const N of [96, 48]) {
+      const t0 = performance.now(), r = makeParts(M, DEF, N);
+      meshOf(r.base); meshOf(r.cap); meshOf(r.capPrint);
+      out.push(`time N=${N}: ${Math.round(performance.now() - t0)} ms, ${r.base.numTri() + r.cap.numTri()} triangles`);
+      for (const m of [r.base, r.cap, r.capPrint]) m.delete();
+    }
+    return `SELFTEST ${ok ? 'PASS' : 'FAIL'}\n\n${out.join('\n')}`;
+  }
+
+  return { PARAMS, GROUPS, DEF, PRESETS, fmt, derive, makeParts, meshOf, selftest };
+})();
+</script>
+
+<!-- 背景計算：拖動滑桿時介面不會卡住 / worker keeps the UI responsive -->
+<script type="text/plain" id="worker-src">
+import Module from 'https://cdn.jsdelivr.net/npm/manifold-3d@3.5.5/manifold.js';
+let M = null, cur = null;
+const queue = [];
+self.onmessage = e => M ? handle(e.data) : queue.push(e.data);
+const transfers = ms => Object.values(ms).flatMap(m => [m.pos.buffer, m.idx.buffer]);
+function cutMeshes() {
+  const { rim_r, thr_len } = cur.D, h = cur.D.top_z + cur.D.ft;
+  const box = M.Manifold.cube([2 * rim_r + 2, rim_r + 1, h + thr_len + 2]).translate([-rim_r - 1, -rim_r - 1, -thr_len - 1]);
+  const a = cur.base.subtract(box), b = cur.cap.subtract(box);
+  const out = { cutBase: SPOOL.meshOf(a), cutCap: SPOOL.meshOf(b) };
+  for (const m of [box, a, b]) m.delete();
+  return out;
+}
+function handle(msg) {
+  try {
+    if (msg.type === 'build') {
+      const t0 = performance.now();
+      const parts = SPOOL.makeParts(M, msg.P, msg.N);
+      if (cur) for (const k of ['base', 'cap', 'capPrint']) cur[k].delete();
+      cur = parts;
+      const meshes = { base: SPOOL.meshOf(parts.base), cap: SPOOL.meshOf(parts.cap), capPrint: SPOOL.meshOf(parts.capPrint) };
+      if (msg.cut) Object.assign(meshes, cutMeshes());
+      postMessage({ type: 'built', key: msg.key, N: msg.N, D: parts.D, ms: Math.round(performance.now() - t0),
+        vol: [parts.base.volume() / 1000, parts.cap.volume() / 1000], tris: parts.base.numTri() + parts.cap.numTri(), meshes },
+        transfers(meshes));
+    } else if (msg.type === 'cut') {
+      if (!cur) return postMessage({ type: 'cut', meshes: null });
+      const meshes = cutMeshes();
+      postMessage({ type: 'cut', key: msg.key, meshes }, transfers(meshes));
+    } else if (msg.type === 'selftest') {
+      postMessage({ type: 'selftest', text: SPOOL.selftest(M) });
+    }
+  } catch (err) {
+    postMessage({ type: 'error', message: String(err && err.message || err) });
+  }
+}
+Module().then(m => { m.setup(); M = m; postMessage({ type: 'ready' }); queue.splice(0).forEach(handle); },
+  err => postMessage({ type: 'error', message: '無法載入 manifold-3d：' + err }));
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+
+{
+const { PARAMS, GROUPS, DEF, PRESETS, fmt, derive } = SPOOL;
+const VIEWS = [['assembled', '組合'], ['cutaway', '剖面'], ['base', '下座'], ['cap', '上蓋'], ['print', '列印擺放']];
+const COLORS = { base: 0x56677a, cap: 0xff6a1f };
+const KEY = 'spool-params-v1';
+const $ = id => document.getElementById(id);
+const statusEl = $('status');
+const setStatus = (t, err) => { statusEl.textContent = t; statusEl.classList.toggle('err', !!err); };
+
+let P = { ...DEF };
+try { Object.assign(P, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+for (const d of PARAMS) if (typeof P[d.k] !== typeof d.v) P[d.k] = d.v;
+
+// ---------- 介面 UI ----------
+const form = $('form');
+for (const [g, title] of Object.entries(GROUPS)) {
+  const box = document.createElement(g === 'main' ? 'section' : 'details');
+  box.className = g;
+  box.innerHTML = g === 'main' ? `<h2>${title}</h2>` : `<summary>${title}</summary>`;
+  for (const d of PARAMS.filter(d => d.g === g)) {
+    const el = document.createElement(d.bool ? 'label' : 'div');
+    if (d.bool) {
+      el.className = 'check';
+      el.innerHTML = `<input type="checkbox" id="in-${d.k}"><span>${d.t}</span><small>${d.h || ''}</small>`;
+    } else {
+      el.className = 'row';
+      el.innerHTML = `<label for="in-${d.k}">${d.t}<small>${d.h || ''}</small></label>
+        <input type="range" id="rg-${d.k}" min="${d.min}" max="${d.max}" step="${d.step}" aria-label="${d.t}">
+        <div class="num"><input type="number" id="in-${d.k}" min="${d.min}" max="${d.max}" step="${d.step}" inputmode="decimal"><span>${d.u || 'mm'}</span></div>`;
+    }
+    box.append(el);
+  }
+  form.append(box);
+}
+function syncInputs() {
+  for (const d of PARAMS) {
+    if (d.bool) $('in-' + d.k).checked = P[d.k];
+    else { $('in-' + d.k).value = P[d.k]; $('rg-' + d.k).value = P[d.k]; }
+  }
+}
+syncInputs();
+form.addEventListener('submit', e => e.preventDefault());
+for (const d of PARAMS) {
+  const num = $('in-' + d.k);
+  if (d.bool) { num.addEventListener('change', () => { P[d.k] = num.checked; changed(false); }); continue; }
+  const rg = $('rg-' + d.k);
+  rg.addEventListener('input', () => { P[d.k] = +rg.value; num.value = rg.value; changed(true); });
+  rg.addEventListener('change', () => changed(false));
+  num.addEventListener('input', () => {
+    const v = parseFloat(num.value);
+    if (Number.isFinite(v) && v >= d.min && v <= d.max) { P[d.k] = v; rg.value = v; changed(false); }
+  });
+  num.addEventListener('change', () => {
+    let v = parseFloat(num.value);
+    v = Number.isFinite(v) ? Math.min(d.max, Math.max(d.min, v)) : P[d.k];
+    if (d.step === 1) v = Math.round(v);
+    P[d.k] = v; num.value = v; rg.value = v; changed(false);
+  });
+}
+$('presets').innerHTML = PRESETS.map((p, i) => `<button class="chip" type="button" data-i="${i}">${p.name}</button>`).join('');
+$('presets').addEventListener('click', e => {
+  const b = e.target.closest('[data-i]'); if (!b) return;
+  P = { ...DEF, ...PRESETS[b.dataset.i].p, resolution: P.resolution }; syncInputs(); changed(false, true);
+});
+$('reset').addEventListener('click', () => { P = { ...DEF }; syncInputs(); changed(false, true); });
+let view = VIEWS.some(([k]) => '#' + k === location.hash) ? location.hash.slice(1) : 'assembled';
+$('views').innerHTML = VIEWS.map(([k, t]) =>
+  `<label><input type="radio" name="view" value="${k}"${k === view ? ' checked' : ''}><span>${t}</span></label>`).join('');
+$('views').addEventListener('change', e => {
+  view = e.target.value;
+  if (view === 'cutaway' && built && !geo.cutBase) { pending = pending || { type: 'cut' }; pump(); }
+  showView(true);
+});
+
+// ---------- 三維檢視 viewer ----------
+const canvas = $('view'), stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 20000);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6));
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.2); keyLight.position.set(1, -1.4, 2.2); scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0xffffff, 0.8); rimLight.position.set(-1.5, 1.2, 0.6); scene.add(rimLight);
+const group = new THREE.Group(); scene.add(group);
+let grid = null, gridSize = 0;
+const mats = Object.fromEntries(Object.entries(COLORS).map(([k, c]) =>
+  [k, new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.05 })]));
+function resize() {
+  const { clientWidth: w, clientHeight: h } = stage;
+  renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+}
+const stageObserver = new ResizeObserver(resize); stageObserver.observe(stage); resize();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+
+function toGeometry({ pos, idx }) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  // 30° 以內的面平滑著色，螺紋牙角和側板邊緣保持銳利 / smooth facets, keep real edges sharp
+  const smooth = toCreasedNormals(g, Math.PI / 6);
+  g.dispose();
+  return smooth;
+}
+function fitCamera() {
+  const box = new THREE.Box3().setFromObject(group);
+  if (box.isEmpty()) return;
+  const s = box.getBoundingSphere(new THREE.Sphere());
+  const dist = s.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.08;
+  fitR = s.radius;
+  controls.target.copy(s.center);
+  camera.position.copy(s.center).addScaledVector(new THREE.Vector3(0.9, -1.6, 1.05).normalize(), dist);
+  camera.near = dist / 100; camera.far = dist * 20; camera.updateProjectionMatrix();
+}
+function updateGrid(r, cx) {
+  const size = Math.ceil(r * 2.6 / 10) * 10;
+  if (size !== gridSize) {
+    if (grid) { scene.remove(grid); grid.geometry.dispose(); grid.material.dispose(); }
+    grid = new THREE.GridHelper(size, size / 5, 0x9aa0a8, 0xb9bdc3);
+    grid.rotation.x = Math.PI / 2; grid.material.transparent = true; grid.material.opacity = 0.45;
+    scene.add(grid); gridSize = size;
+  }
+  grid.position.x = cx;
+}
+
+// ---------- 狀態 state ----------
+let built = null;          // 最近一次完成的模型 / last finished build
+let geo = {}, fitR = 0;          // 目前鏡頭框住的模型大小 / model size the camera is framed for
+function setModel(m) {
+  for (const g of Object.values(geo)) g.dispose();
+  geo = {};
+  built = m;
+  for (const [k, mesh] of Object.entries(m.meshes)) geo[k] = toGeometry(mesh);
+}
+function showView(refit) {
+  group.clear();
+  if (!built) return;
+  const { top_z, rim_r } = built.D;
+  const add = (g, mat, x = 0, z = 0) => { if (!g) return; const o = new THREE.Mesh(g, mats[mat]); o.position.set(x, 0, z); group.add(o); };
+  if (view === 'assembled') { add(geo.base, 'base'); add(geo.cap, 'cap', 0, top_z); }
+  else if (view === 'cutaway') { add(geo.cutBase || geo.base, 'base'); add(geo.cutCap || geo.cap, 'cap', 0, top_z); }
+  else if (view === 'base') add(geo.base, 'base');
+  else if (view === 'cap') add(geo.capPrint, 'cap');
+  else { add(geo.base, 'base'); add(geo.capPrint, 'cap', 2 * rim_r + 8); }
+  updateGrid(view === 'print' ? 2 * rim_r + 8 : rim_r, view === 'print' ? rim_r + 4 : 0);
+  $('legend').style.visibility = view === 'base' || view === 'cap' ? 'hidden' : '';
+  if (refit) fitCamera();
+}
+function renderMessages(D) {
+  $('msgs').innerHTML = D.errors.map(e => `<p class="err">${e}</p>`).join('') + D.notes.map(n => `<p class="note">${n}</p>`).join('');
+}
+function renderInfo(D) {
+  const rows = [
+    ['繞線寬度', `${fmt(D.hub_h)} mm`],
+    ['螺紋', `外徑 ${fmt(2 * (D.plug_r + D.td))} · 螺距 ${fmt(D.p)} · 長 ${fmt(D.thr_len)} mm`],
+    ['最大中心軸孔', `${fmt(D.max_bore)} mm`],
+    ['固定孔直徑', `${fmt(D.hole_d)} mm`],
+    ['估計可繞線長', `≈ ${D.capacity_m >= 100 ? Math.round(D.capacity_m) : fmt(Math.max(0, D.capacity_m))} m`],
+  ];
+  if (built && built.key === JSON.stringify(P)) {
+    const [vb, vc] = built.vol;
+    rows.push(['體積 下座／上蓋', `${vb.toFixed(1)} / ${vc.toFixed(1)} cm³`]);
+    rows.push(['實心 PLA 重量', `≈ ${Math.round((vb + vc) * 1.24)} g`]);
+  }
+  $('info').innerHTML = rows.map(([a, b]) => `<dt>${a}</dt><dd title="${b}">${b}</dd>`).join('');
+}
+function scadCommand() {
+  const ds = PARAMS.filter(d => d.g === 'main' || P[d.k] !== d.v);
+  return ['./scripts/export.sh', ...ds.map(d => `-D ${d.k}=${P[d.k]}`)];
+}
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('cmd').textContent); $('copy').textContent = '已複製'; }
+  catch { getSelection().selectAllChildren($('cmd')); $('copy').textContent = '已選取'; }
+  setTimeout(() => $('copy').textContent = '複製', 1500);
+});
+
+// ---------- 背景計算 worker ----------
+const workerSrc = $('geom').textContent + '\n' + $('worker-src').textContent;
+const worker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' })), { type: 'module' });
+let ready = false, busy = false, pending = null, wantExport = null;
+worker.onerror = e => setStatus('背景計算無法啟動：' + (e.message || '這個頁面需要網路連線'), true);
+worker.onmessage = ({ data: m }) => {
+  if (m.type === 'ready') {
+    ready = true; window.__engineReady = true;
+    if (location.hash === '#selftest') { worker.postMessage({ type: 'selftest' }); setStatus('自我測試中…'); }
+  } else if (m.type === 'built') {
+    busy = false;
+    setModel(m);
+    renderInfo(derive(P));
+    showView(false);
+    const r = new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere()).radius;
+    if (!fitR || r > fitR * 1.04 || r < fitR * 0.6) fitCamera();
+    const fresh = m.key === JSON.stringify(P);
+    setStatus(`${m.N < P.resolution ? '草稿' : '已更新'} · ${m.ms} ms · ${m.tris.toLocaleString()} 個三角形`);
+    setExport(true);
+    if (wantExport && fresh && m.N === P.resolution) { const k = wantExport; wantExport = null; saveKind(k); }
+  } else if (m.type === 'cut') {
+    busy = false;
+    if (m.meshes && built && m.key === built.key) {
+      for (const [k, mesh] of Object.entries(m.meshes)) geo[k] = toGeometry(mesh);
+      if (view === 'cutaway') showView(false);
+    }
+  } else if (m.type === 'selftest') {
+    const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = m.text; stage.append(pre);
+    document.title = m.text.split('\n').filter(l => /^(SELFTEST|FAIL|time)/.test(l)).join(' | ');
+    setStatus(m.text.startsWith('SELFTEST PASS') ? '自我測試通過' : '自我測試失敗', !m.text.startsWith('SELFTEST PASS'));
+  } else if (m.type === 'error') {
+    busy = false; setStatus('計算失敗：' + m.message, true);
+  }
+  pump();
+};
+function pump() {
+  if (!ready || busy || !pending) return;
+  const job = pending; pending = null;
+  if (job.type === 'cut') {
+    if (!built) return pump();
+    busy = true; worker.postMessage({ type: 'cut', key: built.key });
+    return;
+  }
+  const D = derive(P);
+  if (D.errors.length) {
+    group.clear(); built = null; setExport(false);
+    setStatus('參數有誤，請依左側提示調整', true);
+    return pump();
+  }
+  busy = true;
+  setStatus('計算中…');
+  const N = job.draft ? Math.min(48, P.resolution) : P.resolution;
+  worker.postMessage({ type: 'build', key: JSON.stringify(P), P: { ...P }, N, cut: view === 'cutaway' });
+}
+function changed(draft, refit) {
+  try { localStorage.setItem(KEY, JSON.stringify(P)); } catch {}
+  const D = derive(P);
+  renderMessages(D); renderInfo(D);
+  $('cmd').innerHTML = scadCommand().map(a => `<span>${a}</span>`).join(' ');
+  if (refit) fitR = 0;
+  pending = { type: 'build', draft };
+  pump();
+}
+
+// ---------- 匯出 STL export ----------
+function setExport(on) { for (const id of ['dl-base', 'dl-cap', 'dl-both']) $(id).disabled = !on; }
+function stlBlob(items) {   // items: [{ pos, idx, dx }]
+  let n = 0; for (const { idx } of items) n += idx.length / 3;
+  const buf = new ArrayBuffer(84 + 50 * n), dv = new DataView(buf);
+  const head = 'parametric-spool binary STL';
+  for (let i = 0; i < 80; i++) dv.setUint8(i, i < head.length ? head.charCodeAt(i) : 32);
+  dv.setUint32(80, n, true);
+  let o = 84;
+  const f = (x, y, z) => { dv.setFloat32(o, x, true); dv.setFloat32(o + 4, y, true); dv.setFloat32(o + 8, z, true); o += 12; };
+  for (const { pos, idx, dx = 0 } of items) {
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = 3 * idx[i], b = 3 * idx[i + 1], c = 3 * idx[i + 2];
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+      const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      f(nx / l, ny / l, nz / l);
+      for (const v of [a, b, c]) f(pos[v] + dx, pos[v + 1], pos[v + 2]);
+      dv.setUint16(o, 0, true); o += 2;
+    }
+  }
+  return new Blob([buf], { type: 'model/stl' });
+}
+function save(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const tag = () => `H${fmt(P.height)}_ID${fmt(P.inner_diameter)}_OD${fmt(P.outer_diameter)}_W${fmt(P.wire_diameter)}`;
+function saveKind(kind) {
+  const m = built.meshes;
+  if (kind === 'base') save(stlBlob([m.base]), `spool_base_${tag()}.stl`);
+  else if (kind === 'cap') save(stlBlob([m.capPrint]), `spool_cap_${tag()}.stl`);
+  else save(stlBlob([m.base, { ...m.capPrint, dx: 2 * built.D.rim_r + 8 }]), `spool_both_${tag()}.stl`);
+  setStatus('已匯出 STL');
+}
+function exportPart(kind) {
+  if (built && built.key === JSON.stringify(P) && built.N === P.resolution) return saveKind(kind);
+  wantExport = kind; pending = { type: 'build', draft: false }; setStatus('準備匯出…'); pump();
+}
+$('dl-base').addEventListener('click', () => exportPart('base'));
+$('dl-cap').addEventListener('click', () => exportPart('cap'));
+$('dl-both').addEventListener('click', () => exportPart('both'));
+$('fit').addEventListener('click', fitCamera);
+
+setExport(false);
+changed(false, true);
+}
+</script>
+</body>
+</html>

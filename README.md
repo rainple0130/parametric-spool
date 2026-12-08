@@ -1,12 +1,29 @@
 # 參數化可拆式線軸 Parametric Detachable Spool
 
-用 OpenSCAD 寫的參數化線軸。改幾個數字就能產生不同尺寸的線軸，上蓋用螺紋鎖在軸心上，轉開就能裝線材。
+參數化的線軸模型。改幾個數字就能產生不同尺寸的線軸，上蓋用螺紋鎖在軸心上，轉開就能裝線材。可以用網頁版即時調整、直接下載 STL，也可以用 OpenSCAD 開 `spool.scad`。
 
 | 組合 | 剖面 | 列印擺放（`part = both`） |
 |---|---|---|
 | ![組合](docs/assembled.png) | ![剖面：上蓋插栓鎖進軸心內螺紋](docs/cutaway.png) | ![兩件側板朝下並排](docs/both.png) |
 
 預設參數下，下座和上蓋的 STL 可以在 [Actions](../../actions) 最新一次執行的 artifact 裡下載。
+
+## 網頁版：即時建模與匯出
+
+![網頁版介面：左邊調參數，右邊即時顯示剖面](docs/gui.png)
+
+用瀏覽器打開 `web/index.html` 就能用（雙擊即可），不用安裝任何東西。
+
+- **即時更新**：拖動滑桿或輸入數字，3D 模型馬上重算。計算在背景執行緒進行，拖動時先顯示較粗的草稿，放開後補上完整精度
+- **五種檢視**：組合、剖面、下座、上蓋、列印擺放。滑鼠拖曳旋轉、滾輪縮放
+- **直接匯出 STL**：下座、上蓋各一個檔，或兩件放在同一個檔。檔名會帶上主要尺寸
+- **參數檢查**：尺寸放不下時直接提示原因和上限
+- **其他**：預設組合（焊錫線、漆包線小軸、耗材分裝），參數會記在瀏覽器裡，下次打開還在
+- **對應指令**：顯示對應的 OpenSCAD 指令，可以用 `spool.scad` 產生同一個模型
+
+網頁需要網路連線，因為 3D 引擎（three.js 和 manifold-3d）是從 jsDelivr 載入的。
+
+網頁版和 `spool.scad` 用同一套尺寸公式，幾何引擎也是 OpenSCAD 新版用的 Manifold。自動測試會比對兩邊算出的體積，差距在 0.05 cm³ 以內，也會確認匯出的網格是封閉的實體、上蓋和下座組合後不會干涉。網址後面加上 `#selftest` 可以在瀏覽器裡跑同一套測試；加上 `#cutaway`、`#print` 等可以直接開在指定檢視。
 
 ## 特色
 
@@ -53,7 +70,11 @@
 
 ## 使用方式
 
-### OpenSCAD 圖形介面
+### 網頁版
+
+打開 `web/index.html`，說明見[上面](#網頁版即時建模與匯出)。
+
+### OpenSCAD
 
 1. 安裝 [OpenSCAD](https://openscad.org/downloads.html)。建議用 **2024 年以後的 nightly 版**，選單 Edit → Preferences → Advanced 裡把 3D 引擎設成 **Manifold**，螺紋幾秒就算完。2021.01 正式版也能用，只是要算好幾分鐘
 2. 開啟 `spool.scad`，從 Window → Customizer 打開參數面板
@@ -70,7 +91,7 @@
 `./scripts/check.sh` 會用好幾組參數檢查模型，只求值不算圖，幾秒內就會跑完。
 `python3 scripts/stlcheck.py out/*.stl` 會檢查匯出的 STL 是不是封閉的實體。
 
-每次 push 時，GitHub Actions 會跑上面這些檢查，並用小、中、大三種尺寸確認上蓋鎖上後不會和下座互相干涉。
+每次 push 時，GitHub Actions 會跑上面這些檢查，並用小、中、大三種尺寸確認上蓋鎖上後不會和下座互相干涉。網頁版則用 `node scripts/web-selftest.mjs` 在 Chromium 和 Firefox 裡跑自我測試，需要先安裝 Playwright。
 
 ### 線上
 

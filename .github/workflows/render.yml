@@ -86,3 +86,27 @@ jobs:
           path: |
             out/*.stl
             out/*.png
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright@1.65.1
+          npx playwright install --with-deps chromium firefox
+
+      - name: Web GUI self-test (Chromium + Firefox)
+        run: node scripts/web-selftest.mjs out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web
+          path: out/*.png
