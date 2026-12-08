@@ -19,6 +19,10 @@ extra=()
 if "$OPENSCAD" --help 2>&1 | grep -q -- '--backend'; then
   extra+=(--backend=manifold)
 fi
+# 二進位 STL 檔案小很多 / binary STL is much smaller
+if "$OPENSCAD" --help 2>&1 | grep -q -- '--export-format'; then
+  extra+=(--export-format=binstl)
+fi
 
 for part in base cap; do
   echo "==> $OUT/spool_$part.stl"
