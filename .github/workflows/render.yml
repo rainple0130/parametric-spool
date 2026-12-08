@@ -40,6 +40,17 @@ jobs:
       - name: Export STL (default parameters)
         run: ./scripts/export.sh
 
+      - name: STL meshes are closed solids
+        run: python3 scripts/stlcheck.py out/spool_base.stl out/spool_cap.stl
+
+      - name: STL meshes for other sizes
+        run: |
+          OUT=out/small ./scripts/export.sh -D height=12 -D inner_diameter=14 -D outer_diameter=30 \
+            -D bore_diameter=0 -D thread_pitch=2 -D hub_wall=1.6 -D plug_wall=1.6
+          OUT=out/large ./scripts/export.sh -D height=80 -D inner_diameter=60 -D outer_diameter=200 \
+            -D bore_diameter=40 -D thread_pitch=4 -D thread_length=20 -D flange_thickness=3
+          python3 scripts/stlcheck.py out/small/*.stl out/large/*.stl
+
       - name: Assembled parts must not overlap
         run: |
           extra=""

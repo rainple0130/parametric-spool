@@ -169,9 +169,10 @@ module socket_cutter() {
         thread_raw(socket_r, zb, top_z + 1, top_z);
         translate([0, 0, zb]) cylinder(h = top_z + 1 - zb, r = socket_r + td + 1);
     }
-    // 入口導角，方便對牙 / lead-in countersink
-    translate([0, 0, top_z - td - 0.3])
-        cylinder(h = td + 0.3 + eps, r1 = socket_r, r2 = socket_r + td + 0.3 + eps);
+    // 入口導角，方便對牙；從牙底內側起算，避免和螺紋面相切
+    // lead-in countersink, starting inside the root so no faces coincide
+    translate([0, 0, top_z - td - 0.5])
+        cylinder(h = td + 0.5 + eps, r1 = socket_r - 0.2, r2 = socket_r + td + 0.3 + eps);
 }
 
 module base() {
@@ -180,8 +181,9 @@ module base() {
             flange_disc();
             translate([0, 0, ft - eps]) cylinder(h = hub_h + eps, r = hub_r);
         }
-        // 中空軸心 / hollow hub
-        translate([0, 0, ft]) cylinder(h = hub_h + 1, r = socket_r);
+        // 中空軸心：比螺紋牙底小 0.05，只做到螺紋段下方，避免重合面產生破面
+        // hollow hub, a hair under the thread root so no faces coincide
+        translate([0, 0, ft]) cylinder(h = hub_h - thr_len, r = socket_r - 0.05);
         socket_cutter();
         bore_cut();
         rim_hole_cuts();
