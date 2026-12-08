@@ -14,12 +14,19 @@ const out = process.argv[2] || path.join(root, 'out');
 mkdirSync(out, { recursive: true });
 
 let ok = true;
+// CI 沒有 GPU：開啟軟體繪圖，截圖才看得到模型 / CI has no GPU: allow software WebGL for screenshots
+const launch = {
+  chromium: { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] },
+  firefox: { firefoxUserPrefs: { 'webgl.force-enabled': true } },
+};
 for (const type of [chromium, firefox]) {
   const name = type.name();
-  const browser = await type.launch();
+  const browser = await type.launch(launch[name]);
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') console.log(`${name} console: ${m.text()}`); });
+  page.on('worker', w => console.log(`${name}: worker started`));
   try {
     await page.goto(url + '#selftest');
     await page.waitForFunction(() => document.title.startsWith('SELFTEST'), null, { timeout: 180_000 });
