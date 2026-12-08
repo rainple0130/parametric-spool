@@ -1,0 +1,70 @@
+name: Render
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OpenSCAD (nightly with Manifold, falls back to the distro build)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          if wget -qO- https://files.openscad.org/OBS-Repository-Key.pub \
+               | sudo tee /etc/apt/trusted.gpg.d/obs-openscad-nightly.asc >/dev/null \
+             && echo "deb https://download.opensuse.org/repositories/home:/t-paul/xUbuntu_24.04/ ./" \
+               | sudo tee /etc/apt/sources.list.d/openscad-nightly.list \
+             && sudo apt-get update \
+             && sudo apt-get install -y openscad-nightly; then
+            echo "OPENSCAD=openscad-nightly" >> "$GITHUB_ENV"
+          else
+            sudo rm -f /etc/apt/sources.list.d/openscad-nightly.list
+            sudo apt-get update
+            sudo apt-get install -y openscad
+            echo "OPENSCAD=openscad" >> "$GITHUB_ENV"
+          fi
+
+      - name: Version
+        run: $OPENSCAD --version
+
+      - name: Check parameter sets
+        run: ./scripts/check.sh
+
+      - name: Export STL (default parameters)
+        run: ./scripts/export.sh
+
+      - name: Assembled parts must not overlap
+        run: |
+          extra=""
+          if $OPENSCAD --help 2>&1 | grep -q -- '--backend'; then extra="--backend=manifold"; fi
+          $OPENSCAD $extra -o out/collision.stl -D 'part="collision"' spool.scad > out/collision.log 2>&1 || true
+          cat out/collision.log
+          rm -f out/collision.stl
+          if grep -qiE 'top level object is empty|no top level geometry' out/collision.log; then
+            echo "no overlap"
+          else
+            echo "::error::cap and base intersect when assembled"
+            exit 1
+          fi
+
+      - name: Preview images
+        run: |
+          for part in assembled cutaway both; do
+            xvfb-run -a $OPENSCAD -o "out/$part.png" -D "part=\"$part\"" \
+              --imgsize=1200,900 --camera=0,0,0,62,0,28,0 --viewall --autocenter \
+              --colorscheme=Tomorrow spool.scad
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spool
+          path: |
+            out/*.stl
+            out/*.png
