@@ -364,7 +364,6 @@ const SPOOL = (() => {
 
 <!-- 背景計算：拖動滑桿時介面不會卡住 / worker keeps the UI responsive -->
 <script type="text/plain" id="worker-src">
-import Module from 'https://cdn.jsdelivr.net/npm/manifold-3d@3.5.5/manifold.js';
 let M = null, cur = null;
 const queue = [];
 self.onmessage = e => M ? handle(e.data) : queue.push(e.data);
@@ -400,7 +399,8 @@ function handle(msg) {
     postMessage({ type: 'error', message: String(err && err.message || err) });
   }
 }
-Module().then(m => { m.setup(); M = m; postMessage({ type: 'ready' }); queue.splice(0).forEach(handle); },
+// 用 classic worker + 動態 import：Chromium 不允許 file:// 頁面以 blob 啟動 module worker
+import('https://cdn.jsdelivr.net/npm/manifold-3d@3.5.5/manifold.js').then(mod => mod.default()).then(m => { m.setup(); M = m; postMessage({ type: 'ready' }); queue.splice(0).forEach(handle); },
   err => postMessage({ type: 'error', message: '無法載入 manifold-3d：' + err }));
 </script>
 
@@ -597,8 +597,8 @@ $('copy').addEventListener('click', async () => {
 });
 
 // ---------- 背景計算 worker ----------
-const workerSrc = $('geom').textContent + '\n' + $('worker-src').textContent;
-const worker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' })), { type: 'module' });
+const workerSrc = "'use strict';\n" + $('geom').textContent + '\n' + $('worker-src').textContent;
+const worker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' })));
 let ready = false, busy = false, pending = null, wantExport = null;
 worker.onerror = e => setStatus('背景計算無法啟動：' + (e.message || '這個頁面需要網路連線'), true);
 worker.onmessage = ({ data: m }) => {
